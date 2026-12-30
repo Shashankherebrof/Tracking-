@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shashank Daily Report</title>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#eef2fb;--card:#fff;--ink:#17214a;--muted:#5b6485;--line:#cfd7ee;--on:#1f7a5c;--sun:#f2a900}
+@media(prefers-color-scheme:dark){:root{--bg:#10152b;--card:#1a2140;--ink:#eef1ff;--muted:#a7b0d3;--line:#333d69;--on:#4fc79c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Mukta,"Noto Sans Devanagari",sans-serif}
+main{max-width:640px;margin:auto;padding:20px 16px 48px}
+h1{font-size:2rem;font-weight:800;margin:0}
+input,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+.score{font-size:1.4rem;font-weight:800;margin:16px 0 6px}
+#cells{display:grid;grid-template-columns:repeat(20,1fr);gap:3px}
+#cells i{height:22px;background:var(--line);border-radius:2px}
+#cells i.on{background:var(--sun)}
+h2{font-size:1.2rem;margin:28px 0 8px}
+ol,ul{list-style:none;padding:0;margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px}
+li+li{border-top:1px solid var(--line)}
+li label,li button{display:flex;gap:12px;align-items:center;width:100%;padding:10px 14px;cursor:pointer}
+li button{border:0;justify-content:space-between}
+li input{width:20px;height:20px;accent-color:var(--on);flex:none}
+li input:checked+span{color:var(--muted);text-decoration:line-through}
+textarea{width:100%;min-height:100px}
+#save{width:100%;margin-top:12px;background:var(--ink);color:var(--bg);font-weight:800;cursor:pointer}
+#save:disabled{opacity:.5}
+#stats{margin:0;font-weight:600}
+#week{display:flex;gap:6px;align-items:flex-end;height:140px;text-align:center;font-size:.8rem}
+#week div{flex:1}
+#week i{display:block;background:var(--on);border-radius:3px 3px 0 0;min-height:2px}
+#csv{margin-top:12px;cursor:pointer}
+
+:root{color-scheme:dark;--bg:#0f1230;--card:#1a1e47;--ink:#f5f1e6;--muted:#aeb2d6;--line:#34396e;--on:#3fd0a4;--sun:#e8b949}
+body{background:radial-gradient(circle at 50% -10%,#32337a,var(--bg) 55%) fixed var(--bg)}
+h1{font-size:2.3rem;line-height:1.2;color:var(--sun);margin-bottom:12px}
+h3{margin:20px 0 6px;color:var(--sun)}
+nav{display:flex;gap:6px;position:sticky;top:0;padding:10px 0;background:var(--bg);z-index:2}
+nav button{flex:1;padding:8px 2px;border-radius:99px;cursor:pointer}
+nav button[aria-pressed=true],#save{background:var(--sun);color:#17143a;border-color:var(--sun);font-weight:800}
+.score{font-size:2.4rem;color:var(--sun)}
+ol,ul{border-radius:14px}
+ul.info{list-style:disc;padding:10px 16px 10px 34px}
+.info li+li{border:0}
+svg{width:100%;height:120px;background:var(--card);border-radius:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>Shashank Daily Report</h1>
+<nav id="nav"></nav>
+<section id="t0">
+<input type="date" id="date" aria-label="Report date">
+<div class="score" id="score">Score: 0/20</div>
+<div id="cells" aria-hidden="true"></div>
+</section>
+<section id="t1">
+<h2>Pichhle 7 din</h2>
+<p id="stats"></p>
+<div id="week"></div>
+</section>
+<section id="t0b">
+<h2>Aaj ki checklist</h2>
+<ol id="list"></ol>
+<h2>Aaj ka weight (kg, optional)</h2>
+<input type="number" id="weight" min="20" max="300" step="0.1" aria-label="Weight in kg">
+<h2>Note</h2>
+<textarea id="note" maxlength="2000" aria-label="Note"></textarea>
+<button id="save" disabled>Report save karein</button>
+<p id="msg" role="status"></p>
+</section>
+<section id="t1b">
+<h2>Weight trend</h2>
+<svg id="wchart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Weight trend"></svg>
+<p id="winfo"></p>
+<h2>Pichhli reports</h2>
+<ul id="history"></ul>
+<button id="csv">CSV download karein</button>
+</section>
+<section id="t4"></section>
+<section id="t2"></section>
+<section id="t3"></section>
+</main>
+<script>
+const tasks=['समय पर उठना','सुबह पानी पीना','10 मिनट mobility / stretching','45–60 मिनट workout या recovery activity','20–30 मिनट walking','Abs और core training (workout day पर)','Protein वाला breakfast','Balanced lunch','Healthy evening snack','Balanced dinner','Junk food और sugary drinks से बचना','पर्याप्त पानी पीना','Morning skincare + sunscreen','Night skincare','Hair care और scalp hygiene','10 मिनट meditation','30–60 मिनट coding / cybersecurity','अनावश्यक scrolling कम करना','Posture practice','7–9 घंटे नींद की तैयारी'];
+const $=id=>document.getElementById(id);
+let dirty=false,current,all=[];
+const day=back=>{const d=new Date();d.setDate(d.getDate()-back);return d.toLocaleDateString('en-CA')};
+function stats(){
+  const map=Object.fromEntries(all.map(r=>[r.date,r.score]));
+  let streak=0,i=map[day(0)]>0?0:1;
+  while(map[day(i)]>0){streak++;i++}
+  const week=[6,5,4,3,2,1,0].map(day),saved=week.filter(d=>d in map);
+  const avg=saved.length?(saved.reduce((t,d)=>t+map[d],0)/saved.length).toFixed(1):0;
+  $('stats').textContent=`Streak: ${streak} din. Average score: ${avg}/20`;
+  $('week').replaceChildren(...week.map(d=>{
+    const c=document.createElement('div'),n=document.createElement('span'),bar=document.createElement('i'),l=document.createElement('span');
+    n.textContent=map[d]??'-';bar.style.height=(map[d]||0)*4+'px';l.textContent=d.slice(8);
+    c.append(n,bar,l);return c;
+  }));
+}
+
+tasks.forEach((t,i)=>{
+  const li=document.createElement('li');
+  li.innerHTML=`<label><input type="checkbox" value="${i}"><span>${i+1}. ${t}</span></label>`;
+  $('list').append(li);
+  $('cells').append(document.createElement('i'));
+});
+const boxes=[...document.querySelectorAll('#list input')];
+const done=()=>boxes.filter(b=>b.checked).map(b=>+b.value);
+function paint(){
+  const n=done().length;
+  $('score').textContent=`Score: ${n}/20`;
+  [...$('cells').children].forEach((c,i)=>c.className=i<n?'on':'');
+}
+async function api(url,opts){
+  const r=await fetch(url,opts);
+  if(!r.ok) throw new Error();
+  return r.json();
+}
+async function load(date){
+  current=date;$('date').value=date;
+  $('save').disabled=true;$('msg').textContent='Load ho raha hai…';
+  boxes.forEach(b=>{b.checked=false;b.disabled=true});
+  $('note').value='';$('weight').value='';$('weight').disabled=true;$('note').disabled=true;paint();
+  try{
+    const r=await api('/api/reports/'+date);
+    if(date!==current) return;
+    boxes.forEach(b=>{b.checked=r.done.includes(+b.value);b.disabled=false});
+    $('note').value=r.note;$('weight').value=r.weight??'';$('weight').disabled=false;$('note').disabled=false;
+    dirty=false;$('save').disabled=false;$('msg').textContent='';paint();
+  }catch{$('msg').textContent='Report load nahi hui. Server aur MongoDB check karke page refresh karein.'}
+}
+async function history(){
+  try{
+    const list=await api('/api/reports');
+    all=list;stats();trend();
+    $('history').replaceChildren(...list.slice(0,30).map(r=>{
+      const li=document.createElement('li'),b=document.createElement('button');
+      const d=document.createElement('span'),s=document.createElement('strong');
+      d.textContent=r.date;s.textContent=r.score+'/20';
+      b.append(d,s);b.onclick=()=>go(r.date);li.append(b);return li;
+    }));
+  }catch{$('history').textContent='History load nahi hui.'}
+}
+function go(date){
+  if(!date||(dirty&&!confirm('Bina save kiye badlav hat jayenge. Aage badhein?'))){$('date').value=current;return}
+  dirty=false;load(date);scrollTo(0,0);
+}
+$('list').onchange=()=>{dirty=true;$('msg').textContent='';paint()};
+$('weight').oninput=$('note').oninput=()=>{dirty=true;$('msg').textContent=''};
+$('date').onchange=e=>go(e.target.value);
+$('save').onclick=async()=>{
+  $('save').disabled=true;
+  const date=current;
+  try{
+    await api('/api/reports/'+date,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({done:done(),note:$('note').value,weight:+$('weight').value||null})});
+    dirty=false;$('msg').textContent='Report save ho gayi.';history();
+  }catch{$('msg').textContent='Save nahi hui. Server aur MongoDB check karein.'}
+  $('save').disabled=false;
+};
+$('csv').onclick=()=>{
+  const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const rows=[['Date','Score','Note'],...all.map(r=>[r.date,r.score,r.note])];
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));
+  a.download='shashank-report.csv';a.click();
+};
+const ul=a=>'<ul class="info">'+a.map(x=>`<li>${x}</li>`).join('')+'</ul>';
+const block=(h,a)=>`<h3>${h}</h3>`+ul(a);
+$('t2').innerHTML='<h2>Kya khaayein</h2>'
++block('Plate ka formula',['Aadhi plate sabzi aur salad','Chauthai plate protein: dal, rajma, chana, ande, paneer, tofu, soya, dahi, doodh','Chauthai plate roti, chawal, bhakri ya millet'])
++block('Ek din ka example',['Breakfast: moong chilla, besan chilla ya poha ke saath sprouts, saath mein doodh ya dahi','Lunch: 2 roti ya chawal, dal, sabzi, salad, dahi','Snack: phal, bhuna chana ya moongphali','Dinner: roti ya chawal, paneer / tofu / soyabean, sabzi'])
++block('Kam khaayein',['Cold drinks, packaged juice, energy drinks','Chips, biscuits, namkeen, fried snacks','Mithai, bakery items, instant noodles'])
++block('Dhyan rakhein',['Meal skip ya crash diet na karein','Jisse allergy ho wo na khaayein. Koi bimari ho to doctor ya dietitian se poochein']);
+$('t3').innerHTML='<h2>Weekly workout</h2><p>Pehle 5 minute warm-up. 2–3 set, set ke beech 60 second aaram.</p>'
++block('Monday: legs',['Squats 12: kursi par baithne jaisa neeche jaayein, ghutne panjon ki disha mein','Lunges 8 har pair','Glute bridge 12: peeth ke bal let kar kamar uthayein'])
++block('Tuesday: walk aur core',['Tez walk 30 min','Plank 20–30 sec: sar se edi tak seedhe','Dead bug 8 har side'])
++block('Wednesday: chest aur shoulders',['Push-ups 6–12, mushkil ho to deewar ya ghutno par','Pike push-up 6–8','Chair dips 8, mazboot kursi par'])
++block('Thursday: recovery',['Halki walk aur 10 min stretching'])
++block('Friday: back',['Backpack row 12: kamar seedhi, bag ko pet ki taraf kheenchein','Superman 10','Bird dog 8 har side'])
++block('Saturday: full body',['Squat, push-up, row ke 3 round','Cycling, skipping ya walk 20 min'])
++block('Sunday: aaram',['Poora rest aur achhi neend'])
++block('Fat loss aur height ka sach',['Sirf abs exercise se pet ki charbi nahi ghatti; poora workout, walking, khana aur neend milkar kaam karte hain','Growth plates band hone ke baad exercise ya food se height nahi badhti. Posture sudharne se aap lambe dikh sakte hain','Agar umar 18 se kam hai to weight ghatane ka plan doctor se poochkar banayein'])
++block('Posture',['Wall angels 10','Chin tuck 10','Chest stretch 30 sec'])
++'<p>Dard, chakkar ya saans mein dikkat ho to turant rukein.</p>';
+const tabs=['Aaj','Progress','Diet','Workout','Mera Din'];
+function show(n){
+  [['t0','t0b'],['t1','t1b'],['t2'],['t3'],['t4']].forEach((g,i)=>g.forEach(id=>$(id).hidden=i!==n));
+  [...$('nav').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
+}
+$('nav').append(...tabs.map((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>show(i);return b}));
+const plan=[['08:30','Uthein aur paani piyein'],['08:35','1 ghanta workout: 10 min warm-up, 30 min aaj ka plan (Workout tab), 10 min posture, 10 min stretch aur meditation'],['09:35','Nahayein, skincare aur sunscreen'],['10:00','Breakfast: 2 ande ya chilla / paneer, saath mein phal'],['10:30','Job ke liye niklein'],['13:30','Lunch: ghar ka tiffin (roti, dal, sabzi, dahi)'],['17:00','Snack: bhuna chana ya phal'],['18:30','Paidal ghar aayein (2 km)'],['19:15','Halka dinner: paneer / soya / dal, sabzi, 1–2 roti'],['20:00','Coding class'],['22:00','Coding practice ya aaram, 5 min meditation'],['23:30','Night skincare, phone door rakhein'],['23:45','So jaayein']];
+const now=new Date().toTimeString().slice(0,5),cur=plan.filter(x=>x[0]<=now).length-1;
+$('t4').innerHTML='<h2>Mera Din</h2><ul class="info">'+plan.map((x,i)=>`<li${i===cur?' style="color:var(--sun);font-weight:800"':''}>${x[0]}: ${x[1]}</li>`).join('')+'</ul>';
+$('t2').insertAdjacentHTML('afterbegin','<h3>Bahar ka khaana</h3><ul class="info"><li>Tiffin aur chana saath le jaayein</li><li>Hafte mein 1–2 baar se zyada bahar ka na khaayein</li><li>Bahar ho to boiled egg, idli, dahi ya phal chunein; fried aur cold drink chhodein</li></ul>');
+$('t3').insertAdjacentHTML('afterbegin','<h3>Posture (job par)</h3><ul class="info"><li>Har 45 minute mein uthkar 2 minute chalein</li><li>Screen aankhon ke level par, pair zameen par</li></ul>');
+show(4);
+function trend(){
+  const w=all.filter(r=>r.weight).slice().sort((a,b)=>a.date.localeCompare(b.date));
+  const v=w.map(r=>r.weight),lo=Math.min(...v),hi=Math.max(...v);
+  $('wchart').innerHTML=w.length>1?`<polyline fill="none" stroke="#e8b949" stroke-width="2" points="${v.map((x,i)=>`${5+i*290/(v.length-1)},${hi===lo?50:90-(x-lo)/(hi-lo)*80}`).join(' ')}"/>`:'';
+  $('winfo').textContent=w.length?`Latest: ${v.at(-1)} kg (${w.at(-1).date})`:'Weight save karenge to yahan trend dikhega.';
+}
+load(day(0));
+history();
+</script>
+</body>
+</html>
